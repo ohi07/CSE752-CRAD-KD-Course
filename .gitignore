@@ -1,0 +1,8 @@
+.venv/
+data/
+results*/
+smoke*/
+__pycache__/
+*.zip
+*.pt
+PAUSE
