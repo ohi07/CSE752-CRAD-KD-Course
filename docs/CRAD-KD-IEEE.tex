@@ -1,0 +1,119 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{booktabs,amsmath}
+\title{CRAD-KD: Accuracy and Calibration in Reliability-Aware Knowledge Distillation on Long-Tailed CIFAR}
+\author{\IEEEauthorblockN{Abdur Rahman Ohi and Avishek Sengupta}
+\IEEEauthorblockA{Department of Computer Science and Engineering, BRAC University, Dhaka, Bangladesh\\CSE752 --- Deep Neural Networks}}
+\begin{document}
+\maketitle
+\begin{abstract}
+We compared four MobileNetV2 training methods across balanced and long-tailed CIFAR datasets. Relative to vanilla distillation, CRAD-KD reduced expected calibration error (ECE) by 2.22 to 10.40 percentage points across the four conditions. Its largest accuracy advantage was 0.16 points on balanced CIFAR-100. Vanilla distillation led by 2.51 and 1.95 points on the two long-tailed splits. A single-seed ablation gave no evidence that projecting conflicting gradients improved aggregate performance at IR50.
+\end{abstract}
+\begin{IEEEkeywords}
+knowledge distillation, calibration, class imbalance, image classification
+\end{IEEEkeywords}
+\section{Introduction}
+Knowledge distillation trains a compact student using a larger model's predictive distribution \cite{kd}. Scores assigned to alternative labels can help distinguish visually similar classes. However, a student can inherit a confident teacher's mistakes. Rare classes supply few examples to correct those errors.
+
+We test whether calibrated reliability-aware and conflict-free decoupled distillation (CRAD-KD) improves confidence estimates and rare-class recognition relative to three baselines, and whether gradient conflict resolution (GCR) contributes to the observed differences.
+\section{Method}
+\subsection{Reliability estimates}
+We fit a positive temperature on teacher validation logits by minimizing negative log-likelihood \cite{cal}. Let $q_i$ denote the resulting probability vector for image $i$ with label $y_i$. On balanced data, the weight uses validation class competence and the teacher probability of the correct label. On imbalanced data, the model tracks moving averages of class prototypes and teacher accuracy. Feature alignment and prediction certainty supplement the true-label probability.
+
+For class score $a_c$ and instance score $s_i$, clipping $a_{y_i}s_i^\gamma$ yields $u_i$. We normalize by the minibatch mean, $w_i=u_i/(\bar u+10^{-6})$. The loss for a batch of size $B$ is
+\begin{equation}
+ L=0.3L_{\mathrm{CE}}+\frac{0.7}{B}\sum_{i=1}^B
+ \begin{cases}w_i D_i,& \arg\max_c q_i(c)=y_i,\\
+ C_i,&\text{otherwise.}\end{cases}
+\end{equation}
+For correct predictions, $D_i$ decouples target and non-target knowledge \cite{dkd} with coefficients 1 and 4 on standardized logits at temperature 2. For errors, the correction $C_i$ replaces the highest teacher logit with the average of the remaining logits. It mixes the resulting softened distribution with the true one-hot label, assigning the softened distribution weight $q_i(y_i)$. A scaled Kullback--Leibler divergence encourages the student to match this mixture.
+
+\subsection{Gradient conflict resolution}
+Let $g_s$ and $g_d$ be the weighted supervised and transfer gradients on the selected layers. When the two conflict, we remove the transfer component parallel to $g_s$ before adding the gradients.
+\begin{equation}
+ g'_d=g_d-\frac{g_d^{\mathsf T}g_s}{\lVert g_s\rVert^2+10^{-8}}g_s .
+\end{equation}
+\section{Experimental Design}
+
+We reserved 5,000 stratified validation images before constructing each training split. The official test sets retained all 10,000 examples each. For class index $c$ among $K$ classes, the training count follows the rounded geometric schedule $n_c=\mathrm{round}(n_0\,IR^{-c/(K-1)})$. The imbalance ratio (IR) is nominal. At IR100 rounding leaves four examples in the smallest class.
+\begin{table}[!t]\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Training subsets and run counts}\begin{tabular}{lrrr}\toprule
+Training set & Images & Range & Runs\\\midrule
+CIFAR-100 balanced & 45,000 & 450--450 & 5\\
+CIFAR-100 IR50 & 11,384 & 9--450 & 6\\
+CIFAR-100 IR100 & 9,806 & 4--450 & 5\\
+CIFAR-10 balanced & 45,000 & 4,500--4,500 & 5\\\bottomrule
+\end{tabular}
+\end{table}
+Each condition used a ResNet-34 teacher for 60 epochs and fresh MobileNetV2 students for 50 epochs each. Training used seed 42, batch size 128, mixed precision and SGD with momentum 0.9, weight decay 0.0005 and cosine decay. Initial learning rates were 0.10 and 0.05 respectively. All runs used an RTX 4090.
+\subsection{Comparisons}
+We used the CIFAR datasets \cite{cifar} and CIFAR adaptations of residual networks \cite{res} and MobileNetV2 \cite{mobile}. On CIFAR-100 the parameter count falls from 21.33 million to 2.35 million. All students share the same architecture, epoch-specific permutations, padded random crops and horizontal flips. Cached teacher outputs correspond to the same augmented images.
+
+CE uses hard labels. Vanilla KD adds soft teacher targets. CWTM-KD weights transfer by teacher confidence. CRAD-KD separates target and non-target transfer, estimates teacher reliability from validation competence on balanced data or moving class prototypes on imbalanced data, and projects conflicting gradients in the final feature blocks and classifier. The IR50 ablation disables this projection (GCR).
+
+\section{Test results across 21 runs}
+Validation accuracy every five epochs selected each checkpoint. Table II reports test results for those checkpoints. Teacher scores use the original logits. Top-1, macro F1 and ECE are percentages. Lower ECE and negative log-likelihood (NLL) indicate better scores.
+\begin{table}[!t]\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.00}
+\caption{Test performance of validation-selected checkpoints}\begin{tabular}{llrrrr}\toprule
+Dataset & Method & Top-1 & Macro F1 & ECE & NLL\\
+\midrule
+C100 IR1 & Teacher & 76.17 & 76.15 & 11.25 & 1.039 \\
+ & CE & 72.87 & 72.84 & 10.27 & 1.100 \\
+ & Vanilla KD & 75.36 & 75.30 & 13.84 & 1.131 \\
+ & CWTM-KD & 75.28 & 75.23 & 13.76 & 1.136 \\
+ & CRAD-KD & 75.52 & 75.41 & 5.62 & 0.955 \\
+\midrule
+C100 IR50 & Teacher & 43.86 & 41.21 & 32.68 & 3.090 \\
+ & CE & 40.31 & 37.46 & 29.68 & 2.992 \\
+ & Vanilla KD & 44.36 & 40.88 & 34.60 & 3.163 \\
+ & CWTM-KD & 43.20 & 39.65 & 35.43 & 3.197 \\
+ & CRAD-KD & 41.85 & 38.58 & 24.20 & 2.543 \\
+ & Without GCR & 42.46 & 39.29 & 23.59 & 2.533 \\
+\midrule
+C10 IR1 & Teacher & 94.03 & 94.03 & 3.71 & 0.242 \\
+ & CE & 92.66 & 92.64 & 4.02 & 0.267 \\
+ & Vanilla KD & 93.13 & 93.12 & 5.44 & 0.390 \\
+ & CWTM-KD & 93.01 & 93.00 & 5.68 & 0.377 \\
+ & CRAD-KD & 92.96 & 92.94 & 3.22 & 0.248 \\
+\midrule
+C100 IR100 & Teacher & 36.62 & 32.37 & 37.29 & 3.679 \\
+ & CE & 32.87 & 28.60 & 34.36 & 3.544 \\
+ & Vanilla KD & 37.37 & 32.39 & 39.00 & 3.779 \\
+ & CWTM-KD & 36.76 & 31.58 & 39.84 & 3.811 \\
+ & CRAD-KD & 35.42 & 30.77 & 28.80 & 3.040 \\
+\bottomrule\end{tabular}
+\end{table}
+
+CRAD-KD gained 16 correct predictions over vanilla KD on balanced CIFAR-100 but lost 251 at IR50 and 195 at IR100.
+
+ECE averages the absolute difference between mean confidence and accuracy over 15 equal-width confidence bins, weighted by bin frequency. NLL averages the negative log probability assigned to the true label. CRAD-KD improved both measures against CE, vanilla KD and CWTM-KD in every condition. The separate no-GCR variant scored even better at IR50.
+
+\section{What changed under imbalance?}
+\subsection{Rare classes and recovery from teacher errors}
+Table III reports three complementary diagnostics. Few-shot recall averages recall across classes with fewer than 20 training images. Recovery measures how often a student is correct on images the teacher misclassified. 
+\begin{table}[!t]\centering\footnotesize\setlength{\tabcolsep}{3pt}\caption{Long-tailed CIFAR-100 results in percent}\begin{tabular}{llrrr}\toprule
+Split & Student & Few-shot & Recovery & Noisy top-1\\\midrule
+IR50 & Vanilla KD &11.35&11.58&17.31\\
+ & CRAD-KD &11.25&10.28&16.85\\
+ & Without GCR &11.70&10.76&17.49\\\midrule
+IR100 & Vanilla KD &8.09&9.75&16.49\\
+ & CRAD-KD &8.09&8.54&16.30\\\bottomrule
+\end{tabular}\end{table}
+The noise column uses Gaussian noise with standard deviation 0.10 on pixels scaled to $[0,1]$ and clipped before normalization. CRAD-KD trailed vanilla KD on both noisy long-tailed tests. On balanced CIFAR-10 it scored 19.15\% versus 14.65\%. This pattern depends on the dataset and does not establish general robustness.
+\subsection{Does gradient conflict resolution help?}
+Removing GCR increased IR50 accuracy from 41.85\% to 42.46\%, raised macro F1 by 0.71 points and reduced ECE from 24.20\% to 23.59\%. The experiment supports retesting the simpler variant. It cannot isolate the effects of temperature scaling, prototype tracking or decoupling.
+\subsection{Limitations and implications}
+The remaining calibration error is substantial. At IR50, validation temperature scaling alone reduced the teacher's test ECE from 32.68\% to 3.84\%. A fair follow-up would fit a separate temperature for each student on validation data and repeat the comparison across several seeds. Increasing IR also reduces the number of training images, and the class order is fixed. Both factors limit causal conclusions.
+
+We verified all 1,090 logged epochs and recomputed the clean metrics from saved logits. Noise results use saved summaries.
+\section{Conclusion}
+At IR100, CRAD-KD lowered ECE by 10.20 points relative to vanilla KD, yet both methods averaged just 8.09\% recall on rare classes. Better confidence estimates alone did not resolve the recognition problem.
+\begin{thebibliography}{9}
+\bibitem{kd} G. Hinton, O. Vinyals, and J. Dean, “Distilling the knowledge in a neural network,” arXiv:1503.02531, 2015.
+\bibitem{cal} C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, “On calibration of modern neural networks,” in \emph{Proc. ICML}, 2017, pp. 1321--1330.
+\bibitem{dkd} B. Zhao, Q. Cui, R. Song, Y. Qiu, and J. Liang, “Decoupled knowledge distillation,” in \emph{Proc. CVPR}, 2022, pp. 11953--11962.
+\bibitem{cifar} A. Krizhevsky, “Learning multiple layers of features from tiny images,” Univ. Toronto, Tech. Rep., 2009.
+\bibitem{res} K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for image recognition,” in \emph{Proc. CVPR}, 2016, pp. 770--778.
+\bibitem{mobile} M. Sandler, A. Howard, M. Zhu, A. Zhmoginov, and L.-C. Chen, “MobileNetV2: Inverted residuals and linear bottlenecks,” in \emph{Proc. CVPR}, 2018, pp. 4510--4520.
+\end{thebibliography}
+\end{document}

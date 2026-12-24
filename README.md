@@ -2,6 +2,14 @@
 
 Can a MobileNetV2 student recover from a ResNet-34 teacher's errors under class imbalance? This course experiment compares supervised cross-entropy, vanilla distillation, CWTM-KD and CRAD-KD on matched training views. A separate IR50 run removes gradient conflict resolution (GCR).
 
+## Course project
+
+Abdur Rahman Ohi and Avishek Sengupta · BRAC University
+
+[IEEE report](docs/CRAD-KD-IEEE.pdf) · [LaTeX source](docs/CRAD-KD-IEEE.tex) · [A1 landscape poster](docs/CRAD-KD-Poster.pdf)
+
+Across four conditions, CRAD-KD lowered expected calibration error by 2.22 to 10.40 percentage points compared with vanilla KD. Vanilla KD led by 2.51 points in top-1 accuracy at IR50 and 1.95 points at IR100. The study used one seed.
+
 ## Windows quick start
 
 Extract CRAD752 beside the existing research folder. Use Python 3.12 x64 with the Windows launcher, a CUDA 12.6 compatible NVIDIA driver, internet and approximately 25 GB free. Keep Windows awake. Give this job exclusive use of the GPU if the deadline is tight. The scripts use a local .venv and download CIFAR through torchvision. No previous weights or datasets are required.
